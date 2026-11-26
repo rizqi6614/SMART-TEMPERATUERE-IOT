@@ -12,10 +12,10 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
-    # Database: PostgreSQL (with fallback to SQLite for local development)
+    # Database: PostgreSQL (with fallback to SQLite; uses /tmp on Vercel read-only filesystem)
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
-        "sqlite:///./insinerator_tp3sr.db"  # Defaults to SQLite if PostgreSQL not running, or postgresql://...
+        "sqlite:////tmp/insinerator_tp3sr.db" if os.getenv("VERCEL") else "sqlite:///./insinerator_tp3sr.db"
     )
 
     # MQTT Settings – shiftr.io broker

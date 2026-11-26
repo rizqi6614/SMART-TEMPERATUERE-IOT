@@ -42,9 +42,10 @@ async def lifespan(app: FastAPI):
     init_db()
 
     is_testing = os.getenv("TESTING", "false").lower() == "true"
+    is_serverless = bool(os.getenv("VERCEL"))
     simulator_task = None
 
-    if not is_testing:
+    if not is_testing and not is_serverless:
         # Pass the event loop to MQTT Subscriber
         loop = asyncio.get_running_loop()
         mqtt_subscriber.set_event_loop(loop)
@@ -56,12 +57,14 @@ async def lifespan(app: FastAPI):
             logger.info("Demo Simulator AKTIF (IS_DEMO_MODE=true)")
         else:
             logger.info("Demo Simulator NONAKTIF – menunggu data nyata dari ESP32 (IS_DEMO_MODE=false)")
+    elif is_serverless:
+        logger.info("Running in Vercel Serverless mode – skipping persistent MQTT/simulator threads.")
 
     yield
 
     # Shutdown:
     logger.info("Stopping MQTT Subscriber & Demo Simulator...")
-    if not is_testing:
+    if not is_testing and not is_serverless:
         mqtt_subscriber.stop()
         demo_simulator.stop()
         if simulator_task:
@@ -185,6 +188,7 @@ app.include_router(export.router, prefix=settings.API_V1_STR)
 app.include_router(users.router, prefix=settings.API_V1_STR)
 
 @app.get("/")
+@app.get("/api/health")
 def root():
     return {
         "system": settings.PROJECT_NAME,

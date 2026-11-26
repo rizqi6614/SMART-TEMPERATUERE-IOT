@@ -58,6 +58,8 @@ export const MonitoringProvider = ({ children }) => {
 
   const wsRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
+  const wsRetriesRef = useRef(0);
+  const pollingIntervalRef = useRef(null);
   const demoIntervalRef = useRef(null);
   const lastDemoTempRef = useRef(735.0);
   const previousStatusRef = useRef('NORMAL');
@@ -131,6 +133,7 @@ export const MonitoringProvider = ({ children }) => {
       wsRef.current = socket;
 
       socket.onopen = () => {
+        wsRetriesRef.current = 0;
         setIsWsConnected(true);
         console.log('✅ WebSocket connected to Insinerator Monitor');
       };
@@ -147,10 +150,14 @@ export const MonitoringProvider = ({ children }) => {
       socket.onclose = () => {
         setIsWsConnected(false);
         wsRef.current = null;
-        // Exponential backoff reconnect
-        reconnectTimeoutRef.current = setTimeout(() => {
-          connectWebSocket();
-        }, 3000);
+        wsRetriesRef.current += 1;
+        // Stop aggressive WS reconnects in serverless environments (REST polling takes over)
+        const isLocal = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+        if (isLocal || wsRetriesRef.current <= 2) {
+          reconnectTimeoutRef.current = setTimeout(() => {
+            connectWebSocket();
+          }, 3000);
+        }
       };
 
       socket.onerror = (err) => {
@@ -275,10 +282,27 @@ export const MonitoringProvider = ({ children }) => {
       }, 2000);
     } else {
       connectWebSocket();
+
+      // REST polling fallback when WebSocket is unavailable (e.g. Vercel Serverless)
+      pollingIntervalRef.current = setInterval(async () => {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          return;
+        }
+        await fetchInitialData();
+        try {
+          const hist = await temperatureService.getHistory({ limit: 20 });
+          if (hist && Array.isArray(hist.data)) {
+            setRecentReadings(hist.data);
+          }
+        } catch {
+          // ignore polling error
+        }
+      }, 5000);
     }
 
     return () => {
       if (demoIntervalRef.current) clearInterval(demoIntervalRef.current);
+      if (pollingIntervalRef.current) clearInterval(pollingIntervalRef.current);
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (wsRef.current) wsRef.current.close();
     };

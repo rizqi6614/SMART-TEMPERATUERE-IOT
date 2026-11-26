@@ -88,8 +88,7 @@ export const hasConfiguredBackend = () => {
 };
 
 export const isStandaloneDemoMode = () => {
-  if (hasConfiguredBackend()) return false;
-  if (!isLocalhost()) return true;
+  if (import.meta.env.VITE_DEMO_MODE === 'true') return true;
   if (typeof window !== 'undefined' && sessionStorage.getItem(STORAGE_KEYS.DEMO_ACTIVE) === 'true') {
     return true;
   }

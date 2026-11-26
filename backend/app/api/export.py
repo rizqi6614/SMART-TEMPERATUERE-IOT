@@ -5,7 +5,7 @@ from sqlalchemy import desc
 from datetime import datetime
 import io
 import csv
-import pandas as pd
+from openpyxl import Workbook
 from app.database.session import get_db
 from app.models.reading import TemperatureReading
 
@@ -77,26 +77,37 @@ def export_excel(
 
     readings = query.order_by(desc(TemperatureReading.timestamp)).limit(2000).all()
 
-    data_rows = []
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Data Suhu Insinerator"
+    ws.append([
+        "No",
+        "Device ID",
+        "Waktu & Tanggal (WIB)",
+        "Suhu (°C)",
+        "Status Operasional",
+        "Kesehatan Sensor",
+        "Perubahan (°C)",
+        "Tren",
+        "Sensor",
+        "Modul",
+    ])
     for idx, r in enumerate(readings, 1):
-        data_rows.append({
-            "No": idx,
-            "Device ID": r.device_id,
-            "Waktu & Tanggal (WIB)": r.timestamp.strftime("%d-%m-%Y %H:%M:%S"),
-            "Suhu (°C)": r.temperature,
-            "Status Operasional": r.status,
-            "Kesehatan Sensor": r.sensor_status,
-            "Perubahan (°C)": r.delta,
-            "Tren": r.trend,
-            "Sensor": r.sensor,
-            "Modul": r.module
-        })
+        ws.append([
+            idx,
+            r.device_id,
+            r.timestamp.strftime("%d-%m-%Y %H:%M:%S"),
+            r.temperature,
+            r.status,
+            r.sensor_status,
+            r.delta,
+            r.trend,
+            r.sensor,
+            r.module,
+        ])
 
-    df = pd.DataFrame(data_rows)
     output = io.BytesIO()
-    with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        df.to_excel(writer, index=False, sheet_name="Data Suhu Insinerator")
-
+    wb.save(output)
     output.seek(0)
     filename = f"laporan_suhu_insinerator_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.xlsx"
     return StreamingResponse(

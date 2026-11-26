@@ -21,7 +21,7 @@ import {
 
 const resolveApiBaseUrl = () => {
   const raw = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
-  if (!raw) return 'http://localhost:8000/api';
+  if (!raw) return '/api';
   return raw.endsWith('/api') ? raw : `${raw}/api`;
 };
 
