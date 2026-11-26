@@ -2,7 +2,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, Session
 from sqlalchemy.pool import NullPool
 from datetime import datetime, timedelta
+import os
 import random
+import threading
 from app.core.config import settings
 from app.models.base import Base
 from app.models.user import User
@@ -10,6 +12,7 @@ from app.models.settings import SystemConfiguration
 from app.models.device import DeviceStatus
 from app.models.reading import TemperatureReading
 from app.models.notification import Notification
+from app.models.alarm import Alarm
 from app.core.security import get_password_hash
 
 connect_args = {}
@@ -34,7 +37,28 @@ else:
 engine = create_engine(database_url, **engine_kwargs)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 
+_db_init_lock = threading.Lock()
+_db_initialized = False
+
+def ensure_db_initialized():
+    """Guarantees DB tables and default users exist even if ASGI lifespan did not run."""
+    global _db_initialized
+    needs_init = not _db_initialized
+    if not needs_init and database_url.startswith("sqlite:////tmp/"):
+        sqlite_path = database_url.replace("sqlite:///", "", 1)
+        if not os.path.exists(sqlite_path):
+            needs_init = True
+    if needs_init:
+        with _db_init_lock:
+            if not _db_initialized or (
+                database_url.startswith("sqlite:////tmp/")
+                and not os.path.exists(database_url.replace("sqlite:///", "", 1))
+            ):
+                init_db()
+                _db_initialized = True
+
 def get_db():
+    ensure_db_initialized()
     db = SessionLocal()
     try:
         yield db

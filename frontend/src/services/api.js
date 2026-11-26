@@ -82,22 +82,33 @@ apiClient.interceptors.response.use(
 
 export const authService = {
   login: async (username, password) => {
+    const cleanUsername = (username || '').trim();
     if (isStandaloneDemoMode()) {
-      return demoLogin(username, password);
+      return demoLogin(cleanUsername, password);
     }
     try {
       const formData = new URLSearchParams();
-      formData.append('username', username);
+      formData.append('username', cleanUsername);
       formData.append('password', password);
       const response = await apiClient.post('/auth/login', formData, {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       });
+      // Detect SPA rewrite returning HTML instead of JSON when frontend is deployed standalone
+      if (!response.data || typeof response.data !== 'object' || !response.data.access_token) {
+        if (!hasConfiguredBackend()) {
+          enableStandaloneDemoMode();
+          return demoLogin(cleanUsername, password);
+        }
+        throw new Error('Backend tidak mengembalikan respons JSON login yang valid.');
+      }
       return response.data;
     } catch (err) {
-      // Fallback to standalone demo mode if backend is unreachable and no VITE_API_URL is set
-      if (!err.response && !hasConfiguredBackend()) {
+      // Fallback to standalone demo mode if no backend is reachable at /api (network, 404, 405, 5xx)
+      const status = err.response?.status;
+      const backendMissing = !err.response || status === 404 || status === 405 || status >= 500;
+      if (backendMissing && !hasConfiguredBackend()) {
         enableStandaloneDemoMode();
-        return demoLogin(username, password);
+        return demoLogin(cleanUsername, password);
       }
       throw err;
     }

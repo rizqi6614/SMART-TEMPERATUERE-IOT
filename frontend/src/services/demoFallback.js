@@ -141,7 +141,8 @@ const saveDemoUsers = (users) => {
 
 export const demoLogin = (username, password) => {
   const users = getDemoUsers();
-  const found = users.find((u) => u.username === username && u.password === password);
+  const normalized = (username || '').trim().toLowerCase();
+  const found = users.find((u) => u.username.toLowerCase() === normalized && u.password === password);
   if (!found) {
     const err = new Error('Invalid credentials');
     err.response = { status: 401, data: { detail: 'Username atau password salah. Gunakan admin/admin123 atau operator/operator123.' } };

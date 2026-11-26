@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { dashboardService, temperatureService, alarmService, notificationService, settingsService, resolveWsUrl } from '../services/api';
 import { isStandaloneDemoMode, generateDemoHistory, generateNextDemoReading } from '../services/demoFallback';
+import { useAuth } from './AuthContext';
 import audioAlert from '../services/audioAlert';
 
 const MonitoringContext = createContext(null);
 
 export const MonitoringProvider = ({ children }) => {
+  const { user } = useAuth();
   // State definitions
   const [deviceStatus, setDeviceStatus] = useState({
     status: 'CONNECTING', // ONLINE, OFFLINE, CONNECTING
@@ -306,7 +308,7 @@ export const MonitoringProvider = ({ children }) => {
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (wsRef.current) wsRef.current.close();
     };
-  }, [fetchInitialData, connectWebSocket]);
+  }, [fetchInitialData, connectWebSocket, user]);
 
   // Acknowledge alarm handler
   const acknowledgeAlarm = async (id) => {
