@@ -26,9 +26,9 @@ class SystemConfiguration(Base):
     sound_enabled = Column(Boolean, default=True)
 
     # MQTT Settings
-    mqtt_broker = Column(String(100), default="broker.emqx.io")
+    mqtt_broker = Column(String(100), default="smartnose.cloud.shiftr.io")
     mqtt_port = Column(Integer, default=1883)
-    mqtt_username = Column(String(50), default="")
+    mqtt_username = Column(String(50), default="smartnose")
     mqtt_password = Column(String(100), default="")
     mqtt_client_id = Column(String(50), default="TPS3R_FastAPI_Subscriber_01")
     mqtt_topic_temp = Column(String(100), default="tps3r/insinerator01/temperature")
@@ -45,7 +45,7 @@ class SystemConfiguration(Base):
     date_format = Column(String(50), default="DD/MM/YYYY HH:mm:ss")
     refresh_interval = Column(Integer, default=2)
     theme = Column(String(20), default="light")
-    is_demo_mode = Column(Boolean, default=True)
+    is_demo_mode = Column(Boolean, default=False)
 
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

@@ -92,6 +92,7 @@ export const MonitoringProvider = ({ children }) => {
   const previousOnlineRef = useRef(false);
   const thresholdsRef = useRef(thresholds);
   const deviceStatusRef = useRef(deviceStatus);
+  const isMqttConnectedRef = useRef(false);
 
   useEffect(() => {
     thresholdsRef.current = thresholds;
@@ -100,6 +101,10 @@ export const MonitoringProvider = ({ children }) => {
   useEffect(() => {
     deviceStatusRef.current = deviceStatus;
   }, [deviceStatus]);
+
+  useEffect(() => {
+    isMqttConnectedRef.current = isMqttConnected;
+  }, [isMqttConnected]);
 
   const toggleSound = () => {
     const nextVal = !soundEnabled;
@@ -371,9 +376,9 @@ export const MonitoringProvider = ({ children }) => {
       socket.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          if (data.type === 'TEMPERATURE_UPDATE' && data.payload && !isMqttConnected) {
+          if (data.type === 'TEMPERATURE_UPDATE' && data.payload && !isMqttConnectedRef.current) {
             applyLiveReading(data.payload, !data.payload.is_demo);
-          } else if (data.type === 'DEVICE_STATUS' && data.payload && !isMqttConnected) {
+          } else if (data.type === 'DEVICE_STATUS' && data.payload && !isMqttConnectedRef.current) {
             setDeviceStatus((prev) => ({ ...prev, ...data.payload }));
           }
         } catch (e) {
@@ -392,35 +397,54 @@ export const MonitoringProvider = ({ children }) => {
     } catch {
       // ignore WS failure; MQTT over WSS handles live data
     }
-  }, [applyLiveReading, isMqttConnected]);
+  }, [applyLiveReading]);
 
-  // Primary Live Connection: Direct MQTT over WebSocket Secure (wss://smartnose.cloud.shiftr.io)
+  // Fetch initial settings/data when auth state changes
   useEffect(() => {
     fetchInitialData();
     connectWebSocket();
 
+    return () => {
+      if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+  }, [fetchInitialData, connectWebSocket, user]);
+
+  // Primary Live Connection: Persistent Direct MQTT over WSS (never torn down on state updates)
+  useEffect(() => {
+    let active = true;
+    let offlineFallbackTimer = null;
+
     const client = createBrowserMqttClient({
       onConnect: ({ broker }) => {
+        if (!active) return;
         setIsMqttConnected(true);
         setIsWsConnected(true);
         setMqttBroker(broker);
-        // If no retained ONLINE packet arrives quickly, show OFFLINE instead of stuck CONNECTING
-        setTimeout(() => {
-          if (lastPacketTimeRef.current === 0) {
+        offlineFallbackTimer = setTimeout(() => {
+          if (active && lastPacketTimeRef.current === 0) {
             setDeviceStatus((prev) =>
               prev.status === 'CONNECTING' ? { ...prev, status: 'OFFLINE' } : prev
             );
           }
-        }, 4000);
+        }, 5000);
       },
       onDisconnect: () => {
+        if (!active) return;
         setIsMqttConnected(false);
       },
       onError: (err) => {
         console.warn('[MQTT Browser] Connection error:', err?.message || err);
+        if (!active) return;
         setIsMqttConnected(false);
       },
-      onMessage: handleMqttMessage,
+      onMessage: (topic, data) => {
+        if (!active) return;
+        handleMqttMessage(topic, data);
+      },
     });
 
     mqttRef.current = client;
@@ -439,15 +463,15 @@ export const MonitoringProvider = ({ children }) => {
     }, 5000);
 
     return () => {
+      active = false;
+      if (offlineFallbackTimer) clearTimeout(offlineFallbackTimer);
       if (watchdogIntervalRef.current) clearInterval(watchdogIntervalRef.current);
-      if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
-      if (wsRef.current) wsRef.current.close();
       if (mqttRef.current) {
         mqttRef.current.end(true);
         mqttRef.current = null;
       }
     };
-  }, [fetchInitialData, connectWebSocket, handleMqttMessage, user]);
+  }, [handleMqttMessage]);
 
   // Optional Demo Simulator — ONLY runs when user explicitly enables Mode Demo in Settings
   useEffect(() => {

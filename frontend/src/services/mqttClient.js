@@ -16,14 +16,12 @@ export const DEFAULT_MQTT_CONFIG = {
   username: import.meta.env.VITE_MQTT_USERNAME || 'smartnose',
   password: import.meta.env.VITE_MQTT_PASSWORD || 'sPMWfLIuQ2JT72FV',
   topics: [
+    'tps3r/#',
+    'tp3sr/#',
     'tps3r/insinerator01/temperature',
     'tps3r/insinerator01/status',
     'tps3r/insinerator01/heartbeat',
     'tps3r/insinerator01/sensor',
-    'tp3sr/insinerator01/temperature',
-    'tp3sr/insinerator01/status',
-    'tp3sr/insinerator01/heartbeat',
-    'tp3sr/insinerator01/sensor',
   ],
 };
 
@@ -184,7 +182,9 @@ export const getEffectiveMqttConfig = () => {
     const savedRaw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (savedRaw) {
       const saved = JSON.parse(savedRaw);
-      if (saved.mqtt_broker) {
+      // Ignore legacy default broker.emqx.io if saved from old settings without credentials
+      const isLegacyDefault = saved.mqtt_broker === 'broker.emqx.io' && !saved.mqtt_username;
+      if (saved.mqtt_broker && !isLegacyDefault) {
         return {
           broker: saved.mqtt_broker,
           username: saved.mqtt_username || DEFAULT_MQTT_CONFIG.username,
@@ -215,6 +215,7 @@ export const createBrowserMqttClient = ({ onConnect, onDisconnect, onError, onMe
     clientId,
     username: cfg.username || undefined,
     password: cfg.password || undefined,
+    protocolVersion: 4,
     clean: true,
     reconnectPeriod: 3000,
     connectTimeout: 10000,
