@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: smart-temperature-iot-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite:///./insinerator_tp3sr.db
+      - key: MQTT_BROKER_HOST
+        value: smartnose.cloud.shiftr.io
+      - key: MQTT_BROKER_PORT
+        value: "1883"
+      - key: MQTT_USERNAME
+        value: smartnose
+      - key: MQTT_PASSWORD
+        sync: false
+      - key: IS_DEMO_MODE
+        value: "false"
