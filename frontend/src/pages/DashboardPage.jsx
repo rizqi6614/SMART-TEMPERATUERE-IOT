@@ -20,6 +20,8 @@ const DashboardPage = () => {
     deviceStatus,
     thresholds,
     recentReadings,
+    isMqttConnected,
+    mqttBroker,
     lastUpdated,
     refreshData,
   } = useMonitoring();
@@ -118,7 +120,7 @@ const DashboardPage = () => {
               </div>
               <div className="my-2">
                 <span className="text-xl sm:text-2xl font-extrabold text-slate-800 dark:text-white font-mono">
-                  {summary.combustion_duration || '01:45:20'}
+                  {summary.combustion_duration || '00:00:00'}
                 </span>
                 <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Waktu pembakaran hari ini
@@ -136,13 +138,41 @@ const DashboardPage = () => {
       </div>
 
       {/* 2. REAL-TIME STATUS BANNER */}
-      <div className="px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-xs">
-        <div className="flex items-center gap-2 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+      <div className={`px-4 py-2.5 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 shadow-xs ${
+        isMqttConnected && deviceStatus.status === 'ONLINE'
+          ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800'
+          : isMqttConnected
+          ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
+          : 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+      }`}>
+        <div className={`flex items-center gap-2 text-xs font-medium ${
+          isMqttConnected && deviceStatus.status === 'ONLINE'
+            ? 'text-emerald-800 dark:text-emerald-300'
+            : isMqttConnected
+            ? 'text-amber-800 dark:text-amber-300'
+            : 'text-slate-600 dark:text-slate-300'
+        }`}>
           <span className="relative flex h-2 w-2 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            {isMqttConnected && deviceStatus.status === 'ONLINE' && (
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            )}
+            <span className={`relative inline-flex rounded-full h-2 w-2 ${
+              isMqttConnected && deviceStatus.status === 'ONLINE'
+                ? 'bg-emerald-500'
+                : isMqttConnected
+                ? 'bg-amber-500'
+                : 'bg-slate-400'
+            }`}></span>
           </span>
-          <span className="text-[11px] sm:text-xs">Data diperbarui secara real-time via WebSocket & MQTT Broker</span>
+          <span className="text-[11px] sm:text-xs">
+            {deviceStatus.is_demo_mode
+              ? 'Mode Demo (Simulator) aktif — matikan di Pengaturan untuk mode sensor ESP32 saja'
+              : isMqttConnected && deviceStatus.status === 'ONLINE'
+              ? `Real-time aktif via MQTT Broker (${mqttBroker}) • Data langsung dari sensor ESP32 MAX6675`
+              : isMqttConnected
+              ? `Terhubung ke MQTT Broker (${mqttBroker}) • Menunggu pengiriman data dari ESP32...`
+              : `Menghubungkan ke MQTT Broker (${mqttBroker})...`}
+          </span>
         </div>
 
         <button

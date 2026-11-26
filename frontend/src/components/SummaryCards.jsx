@@ -49,7 +49,7 @@ const SummaryCards = ({ currentReading, summary, deviceStatus, thresholds }) => 
         iconColor: 'text-rose-600',
       };
     }
-    if (status === 'WARNING' || temperature >= thresholds.temp_warning_max) {
+    if (status === 'WARNING' || temperature >= thresholds.temp_normal_max) {
       return {
         text: 'WARNING',
         desc: 'Mendekati suhu batas maksimal',
@@ -162,7 +162,7 @@ const SummaryCards = ({ currentReading, summary, deviceStatus, thresholds }) => 
         <div className="my-2">
           <div className="flex items-baseline gap-1">
             <span className="text-xl sm:text-2xl font-extrabold text-slate-800 dark:text-white font-mono tracking-tight">
-              {summary.system_uptime || '04:12:30'}
+              {summary.system_uptime || '00:00:00'}
             </span>
           </div>
           <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5 truncate">
@@ -173,7 +173,7 @@ const SummaryCards = ({ currentReading, summary, deviceStatus, thresholds }) => 
         <div className="flex items-center justify-between text-[11px] sm:text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
           <span className="text-slate-500">Durasi Bakar:</span>
           <span className="font-bold text-slate-700 dark:text-slate-200 font-mono">
-            {summary.combustion_duration || '01:45:20'}
+            {summary.combustion_duration || '00:00:00'}
           </span>
         </div>
       </div>

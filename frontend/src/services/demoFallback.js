@@ -45,7 +45,7 @@ const DEFAULT_DEMO_SETTINGS = {
   date_format: 'DD/MM/YYYY HH:mm:ss',
   refresh_interval: 2,
   theme: 'light',
-  is_demo_mode: true,
+  is_demo_mode: false,
 };
 
 const DEFAULT_DEMO_NOTIFICATIONS = [

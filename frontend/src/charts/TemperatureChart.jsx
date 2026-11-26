@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { Calendar, RefreshCw, AlertCircle } from 'lucide-react';
 import { temperatureService } from '../services/api';
+import { useMonitoring } from '../context/MonitoringContext';
 
 const TIME_RANGES = [
   { label: '1 Jam', value: '1h' },
@@ -54,14 +55,23 @@ const TemperatureChart = ({
   criticalLimit = 1000,
   refreshSignal
 }) => {
+  const { allReadings } = useMonitoring();
   const [timeRange, setTimeRange] = useState('12h');
-  const [chartData, setChartData] = useState([]);
+  const [backendData, setBackendData] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
   const [isCustom, setIsCustom] = useState(false);
 
-  // Fetch chart data from backend
+  const rangeMsMap = {
+    '1h': 1 * 60 * 60 * 1000,
+    '6h': 6 * 60 * 60 * 1000,
+    '12h': 12 * 60 * 60 * 1000,
+    '24h': 24 * 60 * 60 * 1000,
+    '7d': 7 * 24 * 60 * 60 * 1000,
+  };
+
+  // Fetch optional historical data from backend
   const fetchChartData = async () => {
     setIsLoading(true);
     try {
@@ -70,23 +80,8 @@ const TemperatureChart = ({
         : { range: timeRange };
 
       const res = await temperatureService.getHistory({ ...params, limit: 120 });
-      if (res && res.data) {
-        // Format for Recharts
-        const formatted = res.data.map((item) => {
-          const dateObj = new Date(item.timestamp);
-          const timeStr = dateObj.toLocaleTimeString('id-ID', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false
-          });
-          return {
-            ...item,
-            time: timeStr,
-            fullDate: dateObj.toLocaleString('id-ID'),
-            temperature: Number(item.temperature),
-          };
-        }).reverse(); // chronological order
-        setChartData(formatted);
+      if (res && Array.isArray(res.data)) {
+        setBackendData(res.data);
       }
     } catch (err) {
       console.warn('Failed to load chart data:', err);
@@ -98,6 +93,39 @@ const TemperatureChart = ({
   useEffect(() => {
     fetchChartData();
   }, [timeRange, refreshSignal]);
+
+  // Prioritize real-time live MQTT readings (allReadings); fallback to backend history if empty
+  const chartData = useMemo(() => {
+    const source = allReadings && allReadings.length > 0 ? allReadings : backendData;
+    const now = Date.now();
+    const minTs = isCustom && customStart
+      ? new Date(customStart).getTime()
+      : now - (rangeMsMap[timeRange] || rangeMsMap['12h']);
+    const maxTs = isCustom && customEnd ? new Date(customEnd).getTime() : now + 60000;
+
+    return source
+      .filter((item) => {
+        const ts = new Date(item.timestamp).getTime();
+        return Number.isFinite(ts) && ts >= minTs && ts <= maxTs;
+      })
+      .slice(0, 120)
+      .reverse()
+      .map((item) => {
+        const dateObj = new Date(item.timestamp);
+        const timeStr = dateObj.toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        });
+        return {
+          ...item,
+          time: timeStr,
+          fullDate: dateObj.toLocaleString('id-ID'),
+          temperature: Number(item.temperature),
+        };
+      });
+  }, [allReadings, backendData, timeRange, isCustom, customStart, customEnd]);
 
   const yDomain = useMemo(() => {
     if (chartData.length === 0) return [0, 1200];

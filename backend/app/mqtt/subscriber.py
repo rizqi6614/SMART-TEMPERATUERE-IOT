@@ -174,10 +174,14 @@ class MQTTSubscriber:
                     dev_status.ip_address = data["ip"]
                 if "rssi" in data:
                     dev_status.rssi = data["rssi"]
+                elif "wifi_rssi" in data:
+                    dev_status.rssi = data["wifi_rssi"]
                 if "ssid" in data:
                     dev_status.ssid = data["ssid"]
                 if "uptime" in data:
                     dev_status.uptime_seconds = data["uptime"]
+                elif "uptime_ms" in data:
+                    dev_status.uptime_seconds = int(data["uptime_ms"] // 1000)
                 db.commit()
 
                 await ws_manager.broadcast({

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { temperatureService, exportService } from '../services/api';
 import { isStandaloneDemoMode, downloadDemoCsv } from '../services/demoFallback';
+import { useMonitoring } from '../context/MonitoringContext';
 import {
   ResponsiveContainer,
   LineChart,
@@ -27,8 +28,9 @@ import {
 } from 'recharts';
 
 const HistoryPage = () => {
-  const [data, setData] = useState([]);
-  const [statistics, setStatistics] = useState({
+  const { allReadings } = useMonitoring();
+  const [backendData, setBackendData] = useState([]);
+  const [backendStats, setBackendStats] = useState({
     min_temp: 0,
     max_temp: 0,
     avg_temp: 0,
@@ -59,10 +61,10 @@ const HistoryPage = () => {
       ]);
 
       if (histRes.status === 'fulfilled' && histRes.value?.data) {
-        setData(histRes.value.data);
+        setBackendData(histRes.value.data);
       }
       if (statRes.status === 'fulfilled' && statRes.value) {
-        setStatistics(statRes.value);
+        setBackendStats(statRes.value);
       }
     } catch (err) {
       console.warn('Failed to fetch history:', err);
@@ -74,6 +76,40 @@ const HistoryPage = () => {
   useEffect(() => {
     fetchData();
   }, [startDate, endDate, statusFilter]);
+
+  // Prioritize real-time recorded MQTT readings; apply date & status filters accurately
+  const data = useMemo(() => {
+    const source = allReadings && allReadings.length > 0 ? allReadings : backendData;
+    return source.filter((item) => {
+      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
+      if (startDate) {
+        const startMs = new Date(`${startDate}T00:00:00`).getTime();
+        if (new Date(item.timestamp).getTime() < startMs) return false;
+      }
+      if (endDate) {
+        const endMs = new Date(`${endDate}T23:59:59`).getTime();
+        if (new Date(item.timestamp).getTime() > endMs) return false;
+      }
+      return true;
+    });
+  }, [allReadings, backendData, startDate, endDate, statusFilter]);
+
+  const statistics = useMemo(() => {
+    if (allReadings && allReadings.length > 0) {
+      if (data.length === 0) {
+        return { min_temp: 0, max_temp: 0, avg_temp: 0, total_records: 0, alarm_count: 0 };
+      }
+      const temps = data.map((d) => Number(d.temperature)).filter((t) => Number.isFinite(t));
+      return {
+        min_temp: temps.length ? Math.min(...temps) : 0,
+        max_temp: temps.length ? Math.max(...temps) : 0,
+        avg_temp: temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : 0,
+        total_records: data.length,
+        alarm_count: data.filter((d) => d.status === 'WARNING' || d.status === 'CRITICAL' || d.status === 'SENSOR_ERROR').length,
+      };
+    }
+    return backendStats;
+  }, [allReadings, data, backendStats]);
 
   // Client search filter
   const filteredData = useMemo(() => {
@@ -111,7 +147,7 @@ const HistoryPage = () => {
   };
 
   const handleExportCsv = () => {
-    if (isStandaloneDemoMode()) {
+    if (isStandaloneDemoMode() || (allReadings && allReadings.length > 0)) {
       downloadDemoCsv(filteredData);
       return;
     }
@@ -119,7 +155,7 @@ const HistoryPage = () => {
   };
 
   const handleExportExcel = () => {
-    if (isStandaloneDemoMode()) {
+    if (isStandaloneDemoMode() || (allReadings && allReadings.length > 0)) {
       downloadDemoCsv(filteredData);
       return;
     }

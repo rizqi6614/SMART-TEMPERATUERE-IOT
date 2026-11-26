@@ -9,10 +9,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { notificationService, alarmService } from '../services/api';
+import { loadStoredNotifications, saveStoredNotifications } from '../services/mqttClient';
 import { useMonitoring } from '../context/MonitoringContext';
 
 const NotificationsPage = () => {
-  const { unreadNotificationsCount } = useMonitoring();
+  const { unreadNotificationsCount, setUnreadNotificationsCount } = useMonitoring();
   const [notifications, setNotifications] = useState([]);
   const [filterType, setFilterType] = useState('ALL');
   const [isLoading, setIsLoading] = useState(false);
@@ -20,9 +21,13 @@ const NotificationsPage = () => {
   const fetchNotifications = async () => {
     setIsLoading(true);
     try {
-      const res = await notificationService.getAll();
-      if (res && res.data) {
-        setNotifications(res.data);
+      const liveLocal = loadStoredNotifications();
+      const res = await notificationService.getAll().catch(() => null);
+      const remote = res && Array.isArray(res.data) ? res.data : [];
+      const merged = liveLocal.length > 0 ? liveLocal : remote;
+      setNotifications(merged);
+      if (setUnreadNotificationsCount) {
+        setUnreadNotificationsCount(merged.filter((n) => !n.is_read).length);
       }
     } catch (err) {
       console.warn('Failed to load notifications:', err);
@@ -33,14 +38,19 @@ const NotificationsPage = () => {
 
   useEffect(() => {
     fetchNotifications();
-  }, []);
+  }, [unreadNotificationsCount]);
 
   const handleMarkAsRead = async (id) => {
     try {
-      await notificationService.markAsRead(id);
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, is_read: true } : n))
-      );
+      await notificationService.markAsRead(id).catch(() => null);
+      setNotifications((prev) => {
+        const updated = prev.map((n) => (n.id === id ? { ...n, is_read: true } : n));
+        saveStoredNotifications(updated);
+        if (setUnreadNotificationsCount) {
+          setUnreadNotificationsCount(updated.filter((n) => !n.is_read).length);
+        }
+        return updated;
+      });
     } catch (err) {
       console.error(err);
     }
@@ -48,8 +58,15 @@ const NotificationsPage = () => {
 
   const handleMarkAllAsRead = async () => {
     try {
-      await notificationService.markAllAsRead();
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      await notificationService.markAllAsRead().catch(() => null);
+      setNotifications((prev) => {
+        const updated = prev.map((n) => ({ ...n, is_read: true }));
+        saveStoredNotifications(updated);
+        if (setUnreadNotificationsCount) {
+          setUnreadNotificationsCount(0);
+        }
+        return updated;
+      });
     } catch (err) {
       console.error(err);
     }
@@ -58,8 +75,12 @@ const NotificationsPage = () => {
   const handleClearAll = async () => {
     if (!window.confirm('Hapus seluruh riwayat notifikasi?')) return;
     try {
-      await notificationService.clearAll();
+      await notificationService.clearAll().catch(() => null);
+      saveStoredNotifications([]);
       setNotifications([]);
+      if (setUnreadNotificationsCount) {
+        setUnreadNotificationsCount(0);
+      }
     } catch (err) {
       console.error(err);
     }

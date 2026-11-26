@@ -105,9 +105,9 @@ const SensorDetailCard = ({ currentReading, deviceStatus }) => {
             <Wifi className={`w-4 h-4 ${signal.color}`} />
             <div>
               <p className="font-semibold text-slate-700 dark:text-slate-200 text-[11px]">
-                {ssid || 'WiFi TPS3R'} ({rssi || -65} dBm)
+                {ssid && ssid !== '-' ? ssid : 'Menunggu WiFi ESP32'} ({rssi !== null && rssi !== undefined ? `${rssi} dBm` : '- dBm'})
               </p>
-              <p className="text-[10px] text-slate-400">IP: {ip_address || '192.168.1.105'}</p>
+              <p className="text-[10px] text-slate-400">IP: {ip_address || '-'}</p>
             </div>
           </div>
           <div className="text-right">

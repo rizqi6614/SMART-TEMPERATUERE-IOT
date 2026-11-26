@@ -44,9 +44,9 @@ const SettingsPage = () => {
     sound_enabled: true,
 
     // MQTT settings
-    mqtt_broker: 'broker.emqx.io', // or localhost / eclipse mosquitto
+    mqtt_broker: 'smartnose.cloud.shiftr.io',
     mqtt_port: 1883,
-    mqtt_username: '',
+    mqtt_username: 'smartnose',
     mqtt_password: '',
     mqtt_client_id: 'FastAPI_Backend_Subscriber',
     mqtt_topic_temp: 'tps3r/insinerator01/temperature',

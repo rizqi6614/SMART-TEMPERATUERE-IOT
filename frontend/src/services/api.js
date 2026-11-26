@@ -1,5 +1,12 @@
 import axios from 'axios';
 import {
+  loadStoredReadings,
+  loadStoredNotifications,
+  saveStoredNotifications,
+  computeSummaryFromReadings,
+  loadStoredDevice,
+} from './mqttClient';
+import {
   isStandaloneDemoMode,
   enableStandaloneDemoMode,
   hasConfiguredBackend,
@@ -129,7 +136,7 @@ export const authService = {
 export const dashboardService = {
   getSummary: async () => {
     if (isStandaloneDemoMode()) {
-      return getDemoSummary();
+      return computeSummaryFromReadings(loadStoredReadings(), loadStoredDevice(), loadStoredNotifications());
     }
     const response = await apiClient.get('/dashboard/summary');
     return response.data;
@@ -139,15 +146,30 @@ export const dashboardService = {
 export const temperatureService = {
   getLatest: async () => {
     if (isStandaloneDemoMode()) {
-      return generateDemoHistory(1)[0];
+      const stored = loadStoredReadings();
+      return stored[0] || {
+        temperature: 0,
+        unit: '°C',
+        status: 'NORMAL',
+        sensor_status: 'OK',
+        delta: 0,
+        trend: 'stable',
+        timestamp: null,
+        sensor: 'Thermocouple Type K',
+        module: 'MAX6675',
+      };
     }
     const response = await apiClient.get('/temperature/latest');
     return response.data;
   },
   getHistory: async (params = {}) => {
     if (isStandaloneDemoMode()) {
+      const stored = loadStoredReadings();
+      const filtered = params.status && params.status !== 'ALL'
+        ? stored.filter((r) => r.status === params.status)
+        : stored;
       const limit = Number(params.limit) || 120;
-      const rows = generateDemoHistory(Math.min(limit, 120), params.status);
+      const rows = filtered.slice(0, limit);
       return { data: rows, total: rows.length };
     }
     const response = await apiClient.get('/temperature/history', { params });
@@ -155,7 +177,21 @@ export const temperatureService = {
   },
   getStatistics: async (params = {}) => {
     if (isStandaloneDemoMode()) {
-      return getDemoStatistics(params.status);
+      const stored = loadStoredReadings();
+      const filtered = params.status && params.status !== 'ALL'
+        ? stored.filter((r) => r.status === params.status)
+        : stored;
+      if (filtered.length === 0) {
+        return { min_temp: 0, max_temp: 0, avg_temp: 0, total_records: 0, alarm_count: 0 };
+      }
+      const temps = filtered.map((r) => Number(r.temperature)).filter((t) => Number.isFinite(t));
+      return {
+        min_temp: temps.length ? Math.min(...temps) : 0,
+        max_temp: temps.length ? Math.max(...temps) : 0,
+        avg_temp: temps.length ? Number((temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1)) : 0,
+        total_records: filtered.length,
+        alarm_count: filtered.filter((r) => r.status === 'WARNING' || r.status === 'CRITICAL' || r.status === 'SENSOR_ERROR').length,
+      };
     }
     const response = await apiClient.get('/temperature/statistics', { params });
     return response.data;
@@ -241,8 +277,9 @@ export const settingsService = {
     return response.data;
   },
   updateSettings: async (settings) => {
+    saveDemoSettings(settings);
     if (isStandaloneDemoMode()) {
-      return saveDemoSettings(settings);
+      return getDemoSettings();
     }
     const response = await apiClient.put('/settings', settings);
     return response.data;
